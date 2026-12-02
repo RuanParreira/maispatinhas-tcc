@@ -64,6 +64,14 @@ const PAGES = {
     description: "Segurança e acesso da sua conta.",
   },
   "/verify-email": { title: "Verificar e-mail" },
+  "/admin": {
+    title: "Painel administrativo",
+    description: "Acompanhe os números da plataforma e a fila de moderação.",
+  },
+  "/admin/moderation": {
+    title: "Moderação de anúncios",
+    description: "Revise os anúncios enviados, começando pelos mais antigos.",
+  },
 };
 
 // Em tela sem título, o header não ocupa linha própria no desktop: o sino flutua no canto e a página sobe.

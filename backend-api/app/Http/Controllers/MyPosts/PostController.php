@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\MyPosts;
 
 use App\Actions\EncodeImageAsWebp;
-use App\Http\Controllers\Controller;
 use App\Enums\AdoptionStatus;
 use App\Enums\PostStatus;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\Post\StorePostRequest;
 use App\Http\Requests\Post\UpdatePostRequest;
 use App\Http\Resources\PostResource;
@@ -85,7 +85,11 @@ class PostController extends Controller
         $removedPaths = [];
 
         try {
-            DB::transaction(function () use ($request, $post, $encodeImageAsWebp, &$storedPaths, &$removedPaths) {
+            $post = DB::transaction(function () use ($request, $post, $encodeImageAsWebp, &$storedPaths, &$removedPaths) {
+                // A moderação usa o mesmo lock para decidir sobre a versão revisada.
+                $post = Post::query()->lockForUpdate()->findOrFail($post->id);
+                Gate::authorize('update', $post);
+
                 $post->fill($request->safe()->except(['animal', 'images', 'delete_photo_ids', 'photo_order']));
                 $post->animal->fill($request->validated('animal', []));
 
@@ -99,12 +103,15 @@ class PostController extends Controller
 
                 $changed = $post->isDirty() || $post->animal->isDirty() || $removedPaths !== [] || $storedPaths !== [] || $reordered;
 
-                if ($changed && in_array($post->status, [PostStatus::Active, PostStatus::Rejected, PostStatus::Paused, PostStatus::Expired], true)) {
+                if ($changed) {
+                    $post->moderation_revision = (string) Str::uuid();
                     $post->status = PostStatus::PendingApproval;
                 }
 
                 $post->animal->save();
                 $post->save();
+
+                return $post;
             });
         } catch (Throwable $exception) {
             Storage::disk('public')->delete($storedPaths);

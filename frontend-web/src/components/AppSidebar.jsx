@@ -9,10 +9,13 @@ import {
   MessageSquare,
   User,
   Settings,
+  LayoutDashboard,
+  ShieldCheck,
 } from "lucide-react";
 import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
 import logo from "@/assets/logo.png";
 import { useAuth } from "@/auth/useAuth";
+import { canAccessAdmin } from "@/auth/adminAccess";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { initialsOf } from "@/lib/initials";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -33,7 +36,7 @@ import {
 } from "@/components/ui/sidebar";
 
 // O link do perfil depende do usuário logado, por isso os grupos são montados a partir do id.
-const navGroups = (userId, unreadMessages) => [
+const navGroups = (userId, unreadMessages, isAdmin) => [
   {
     label: "Principal",
     items: [
@@ -68,6 +71,22 @@ const navGroups = (userId, unreadMessages) => [
       { title: "Configurações", url: "/settings", icon: Settings },
     ],
   },
+  ...(isAdmin
+    ? [
+        {
+          label: "Administração",
+          items: [
+            { title: "Painel administrativo", url: "/admin", icon: LayoutDashboard },
+            {
+              title: "Moderação de anúncios",
+              url: "/admin/moderation",
+              icon: ShieldCheck,
+              activeOn: ["/admin/moderation/:id"],
+            },
+          ],
+        },
+      ]
+    : []),
 ];
 
 export function AppSidebar() {
@@ -101,7 +120,7 @@ export function AppSidebar() {
         </div>
       </SidebarHeader>
       <SidebarContent>
-        {navGroups(user?.id, unreadMessages).map((group) => (
+        {navGroups(user?.id, unreadMessages, canAccessAdmin(user)).map((group) => (
           <SidebarGroup key={group.label}>
             <SidebarGroupLabel className="text-[0.6875rem] font-semibold tracking-wider text-sidebar-foreground/70 uppercase group-data-[collapsible=icon]:pointer-events-none">
               {group.label}

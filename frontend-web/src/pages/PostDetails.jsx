@@ -19,7 +19,7 @@ import {
   Share2,
   X,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/api/axios";
 import { useAuth } from "@/auth/useAuth";
@@ -41,6 +41,7 @@ import { cn } from "@/lib/utils";
 import PetCard from "@/components/PetCard";
 import PersonLink from "@/components/profile/PersonLink";
 import PostActions from "@/components/PostActions";
+import ModerationActions from "@/components/admin/ModerationActions";
 import WholePhoto from "@/components/WholePhoto";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -615,24 +616,30 @@ function PostDetailsSkeleton() {
   );
 }
 
-function PostDetailsError({ notFound, onRetry }) {
+function PostDetailsError({ notFound, onRetry, queue }) {
   return (
     <Empty variant="outline">
       <EmptyHeader>
         <EmptyMedia variant="brand">
           <SearchX />
         </EmptyMedia>
-        {notFound && <EmptyTitle>Anúncio não encontrado</EmptyTitle>}
+        {notFound && (
+          <EmptyTitle>{queue ? "Anúncio fora da fila" : "Anúncio não encontrado"}</EmptyTitle>
+        )}
         <EmptyDescription>
           {notFound
-            ? "Ele pode ter sido finalizado, pausado ou removido."
+            ? queue
+              ? "O anúncio não está mais disponível para revisão."
+              : "Ele pode ter sido finalizado, pausado ou removido."
             : "Não foi possível carregar o anúncio."}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         {notFound ? (
           <Button asChild variant="outline">
-            <Link to="/adoptions">Ver anúncios</Link>
+            <Link to={queue ?? "/adoptions"}>
+              {queue ? "Voltar à moderação" : "Ver anúncios"}
+            </Link>
           </Button>
         ) : (
           <Button type="button" variant="outline" onClick={onRetry}>
@@ -646,31 +653,34 @@ function PostDetailsError({ notFound, onRetry }) {
 
 // Quem veio de outra tela do site volta no histórico (mantém os filtros da busca) com um "Voltar" genérico.
 // No celular a ordem é fotos, ficha e "Sobre"; no desktop a ficha vira a coluna da direita.
-export default function PostDetails() {
+export default function PostDetails({ reviewing = false }) {
   const { id } = useParams();
+  const { search } = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [openingChat, setOpeningChat] = useState(false);
+  const queue = reviewing ? `/admin/moderation${search}` : null;
+  const endpoint = reviewing ? `/api/admin/posts/${id}` : `/api/posts/${id}`;
 
   useEffect(() => {
     let ignore = false;
     api
-      .get(`/api/posts/${id}`)
-      .then(({ data }) => !ignore && setResult({ id, post: data.data }))
+      .get(endpoint)
+      .then(({ data }) => !ignore && setResult({ endpoint, post: data.data }))
       .catch(
         (error) =>
           !ignore &&
           setResult({
-            id,
+            endpoint,
             error: error.response?.status === 404 ? "not_found" : "failed",
           }),
       );
     return () => {
       ignore = true;
     };
-  }, [id, attempt]);
+  }, [endpoint, attempt]);
 
   const petName =
     result?.post && (result.post.animal.name || result.post.title);
@@ -683,16 +693,19 @@ export default function PostDetails() {
     };
   }, [petName]);
 
-  if (!result || result.id !== id) return <PostDetailsSkeleton />;
+  function reloadPost() {
+    setResult(null);
+    setAttempt((current) => current + 1);
+  }
+
+  if (!result || result.endpoint !== endpoint) return <PostDetailsSkeleton />;
 
   if (result.error) {
     return (
       <PostDetailsError
         notFound={result.error === "not_found"}
-        onRetry={() => {
-          setResult(null);
-          setAttempt((current) => current + 1);
-        }}
+        onRetry={reloadPost}
+        queue={queue}
       />
     );
   }
@@ -703,8 +716,10 @@ export default function PostDetails() {
   const isOwner = user?.id === post.user?.id;
   const isReunion = post.status === "resolved" && post.type !== "adoption";
   const type = postTypes[post.type] ? post.type : "adoption";
-  const back = backLinkOf(post, isOwner);
-  const cameFromSite = window.history.state?.idx > 0;
+  const back = reviewing
+    ? { to: queue, label: "Voltar à moderação" }
+    : backLinkOf(post, isOwner);
+  const cameFromSite = !reviewing && window.history.state?.idx > 0;
   const contact = contactOf(post, animal.name);
 
   // Abre a conversa (ou reaproveita a que já existe) e leva direto para ela.
@@ -807,12 +822,14 @@ export default function PostDetails() {
                     <span aria-hidden="true">·</span>
                   </>
                 )}
-                {publishedLabel(post.published_at ?? post.created_at)}
+                {reviewing
+                  ? `${postTypes[type].label} · Criado em ${fullDate.format(new Date(post.created_at))}`
+                  : publishedLabel(post.published_at ?? post.created_at)}
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
               {canFavorite && <FavoriteButton post={post} name={name} />}
-              {isOwner && !finishedPostStatuses.includes(post.status) && (
+              {!reviewing && isOwner && !finishedPostStatuses.includes(post.status) && (
                 <PostActions post={post} onStatusChange={changeStatus} />
               )}
             </div>
@@ -835,6 +852,10 @@ export default function PostDetails() {
             <SightingCard post={post} />
           )}
 
+          {reviewing && (
+            <ModerationActions post={post} queue={queue} onRefresh={reloadPost} />
+          )}
+
           {isReunion && (
             <div className="flex items-start gap-3 rounded-2xl bg-success-subtle p-5">
               <PartyPopper className="mt-0.5 size-5 shrink-0 text-success" />
@@ -848,7 +869,7 @@ export default function PostDetails() {
             </div>
           )}
 
-          {isOwner && !isReunion && (
+          {!reviewing && isOwner && !isReunion && (
             <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-secondary/50 p-5 text-sm">
               <span>Este é o seu anúncio.</span>
               <Badge variant={postStatuses[post.status]?.variant}>
@@ -875,16 +896,18 @@ export default function PostDetails() {
             </div>
           )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="md"
-            className="w-full"
-            onClick={() => share(name)}
-          >
-            <Share2 />
-            Compartilhar
-          </Button>
+          {!reviewing && (
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              className="w-full"
+              onClick={() => share(name)}
+            >
+              <Share2 />
+              Compartilhar
+            </Button>
+          )}
 
           {post.user && <AuthorCard author={post.user} />}
         </div>
@@ -894,7 +917,7 @@ export default function PostDetails() {
         </div>
       </div>
 
-      {!isReunion && <SimilarPets post={post} />}
+      {!reviewing && !isReunion && <SimilarPets post={post} />}
     </div>
   );
 }

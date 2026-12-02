@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin;
 use App\Http\Controllers\AnimalController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
@@ -49,6 +50,13 @@ Route::middleware('auth:sanctum')->group(function () {
         return $request->user();
     });
     Route::post('/logout', [AuthController::class, 'logout']);
+
+    Route::prefix('admin')->middleware('can:access-admin')->group(function () {
+        Route::get('/dashboard', Admin\DashboardController::class);
+        Route::get('/posts', [Admin\ModerationController::class, 'index']);
+        Route::get('/posts/{post}', [Admin\ModerationController::class, 'show']);
+        Route::post('/posts/{post}/moderation', [Admin\ModerationController::class, 'store']);
+    });
 
     // Rotas de configurações da conta
     Route::put('/user/profile', [ProfileController::class, 'update']);

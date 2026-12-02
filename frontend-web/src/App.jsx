@@ -18,8 +18,11 @@ import MyAdoptions from "./pages/MyAdoptions.jsx";
 import Messages from "./pages/Messages.jsx";
 import Profile from "./pages/Profile.jsx";
 import Settings from "./pages/Settings.jsx";
+import AdminDashboard from "./pages/admin/AdminDashboard.jsx";
+import ModerationQueue from "./pages/admin/ModerationQueue.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import { AuthGate } from "./auth/AuthProvider.jsx";
+import AdminGate from "./auth/AdminGate.jsx";
 import GuestLayout from "./layouts/GuestLayout.jsx";
 import AppLayout from "./layouts/AppLayout.jsx";
 
@@ -70,6 +73,14 @@ export default function App() {
             <Route path="/users/:id" element={<Profile />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/verify-email" element={<VerifyEmailNotice />} />
+            <Route element={<AdminGate />}>
+              <Route path="/admin" element={<AdminDashboard />} />
+              <Route path="/admin/moderation" element={<ModerationQueue />} />
+              <Route
+                path="/admin/moderation/:id"
+                element={<PostDetails reviewing />}
+              />
+            </Route>
           </Route>
         </Route>
         <Route path="*" element={<NotFound />} />
